@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html class="dark" lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>왜 버려졌는가 — 한 창작자의 쓰레기통 해부</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@300;400;600;700;800;900&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet"/>
+<style>
+  body { font-family: 'Public Sans', sans-serif; background-color: #000000; color: #ffffff; margin: 0; overflow: hidden; }
+
+  .fragment {
+    position: absolute;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    transform-origin: center;
+    mix-blend-mode: screen;
+  }
+  .fragment:hover {
+    filter: brightness(2.5) saturate(1.5);
+    z-index: 100;
+  }
+  .fragment-shard { clip-path: polygon(50% 0%, 100% 100%, 0% 100%); }
+  .fragment-rect  { border: 1px solid rgba(255,255,255,0.3); }
+  .fragment-penta { clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%); }
+  .fragment-hexa  { clip-path: polygon(25% 0%, 75% 0%, 100% 50%, 75% 100%, 25% 100%, 0% 50%); }
+
+  .pixel-text {
+    font-family: 'DotGothic16', monospace;
+    text-transform: uppercase;
+    letter-spacing: -0.05em;
+    user-select: none;
+    text-shadow: 1px 1px 0px rgba(0,0,0,0.5);
+  }
+
+  .wireframe-line {
+    position: absolute;
+    background: rgba(255,255,255,0.04);
+    pointer-events: none;
+  }
+
+  #data-overlay {
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    font-family: monospace;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(6px);
+    border-left: 2px solid;
+  }
+  #data-overlay.visible { opacity: 1; }
+
+  .debris-cluster {
+    width: 90vw;
+    height: 90vh;
+    position: relative;
+  }
+
+  /* 축 레이블 */
+  .axis-label {
+    position: fixed;
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.2);
+    pointer-events: none;
+  }
+
+  /* 범례 */
+  #legend {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    line-height: 2;
+    color: rgba(255,255,255,0.5);
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+
+  /* 타이틀 */
+  #title {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.25);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="bg-black flex items-center justify-center min-h-screen">
+
+<div class="debris-cluster relative" id="canvas"></div>
+
+<!-- 타이틀 -->
+<div id="title">왜 버려졌는가 — 한 창작자의 쓰레기통 해부</div>
+
+<!-- 축 레이블 -->
+<div class="axis-label" style="bottom:16px; left:50%; transform:translateX(-50%);">
+  ← 감정적·모호한 이유 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 명확하고 논리적인 이유 →
+</div>
+<div class="axis-label" style="left:16px; top:50%; transform:translateY(-50%) rotate(-90deg);">
+  ↓ 아직 살아있는 느낌 &nbsp;&nbsp; 완전히 끝난 파일 ↑
+</div>
+
+<!-- 툴팁 오버레이 -->
+<div class="fixed top-8 left-8 z-[100] text-[10px] uppercase tracking-[0.2em] leading-relaxed max-w-xs pl-4 pt-3 pb-3 pr-4" id="data-overlay">
+  <div class="font-black mb-1 text-white text-[12px]" id="file-name"></div>
+  <div class="mt-1" id="file-category"></div>
+  <div id="file-size"></div>
+  <div class="mt-2 lowercase italic opacity-60" id="file-reason"></div>
+</div>
+
+<!-- 범례 -->
+<div id="legend">
+  <div><span class="legend-dot" style="background:#ff6b6b"></span>수명 소진</div>
+  <div><span class="legend-dot" style="background:#ffa94d"></span>세대 교체</div>
+  <div><span class="legend-dot" style="background:#ffd43b"></span>미스매치</div>
+  <div><span class="legend-dot" style="background:#69db7c"></span>미완의 흔적</div>
+  <div><span class="legend-dot" style="background:#74c0fc"></span>중복 정리</div>
+  <div><span class="legend-dot" style="background:#da77f2"></span>감정적 보류</div>
+</div>
+
+<script>
+const trashData = [
+  // 수명 소진
+  { name: "고등학교 생기부",    category: "수명 소진",   size_mb: 5.35,  rationality: 0.90, finality: 0.95, reason: "제출 후 역할이 끝난 공식 문서" },
+  { name: "중학교 생기부",      category: "수명 소진",   size_mb: 3.50,  rationality: 0.90, finality: 0.95, reason: "제출 후 역할이 끝난 공식 문서" },
+  { name: "초등학교 생기부",    category: "수명 소진",   size_mb: 3.78,  rationality: 0.90, finality: 0.98, reason: "제출 후 역할이 끝난 공식 문서" },
+  { name: "휴학원",             category: "수명 소진",   size_mb: 0.31,  rationality: 0.85, finality: 0.80, reason: "제출 후 역할이 끝난 행정 문서" },
+  { name: "휴학원2",            category: "수명 소진",   size_mb: 0.31,  rationality: 0.85, finality: 0.75, reason: "제출 후 역할이 끝난 행정 문서" },
+  // 세대 교체
+  { name: "l자 홀더 수정2",     category: "세대 교체",   size_mb: 14.83, rationality: 0.80, finality: 0.85, reason: "최종본으로 대체된 작업 중간본" },
+  { name: "l자 홀더 수정3",     category: "세대 교체",   size_mb: 14.92, rationality: 0.80, finality: 0.85, reason: "최종본으로 대체된 작업 중간본" },
+  { name: "l자 홀더 수정",      category: "세대 교체",   size_mb: 20.88, rationality: 0.80, finality: 0.88, reason: "최종본으로 대체된 작업 중간본" },
+  { name: "l자 홀더 최종1",     category: "세대 교체",   size_mb: 16.06, rationality: 0.75, finality: 0.80, reason: "더 완성된 최종본으로 교체" },
+  { name: "l자 홀더 최종1번",   category: "세대 교체",   size_mb: 15.21, rationality: 0.75, finality: 0.82, reason: "더 완성된 최종본으로 교체" },
+  { name: "l자 홀더 최종2번",   category: "세대 교체",   size_mb: 13.75, rationality: 0.75, finality: 0.82, reason: "더 완성된 최종본으로 교체" },
+  { name: "l자 홀더 최종3번",   category: "세대 교체",   size_mb: 14.17, rationality: 0.75, finality: 0.80, reason: "더 완성된 최종본으로 교체" },
+  { name: "일러스트8",          category: "세대 교체",   size_mb: 5.88,  rationality: 0.70, finality: 0.78, reason: "업데이트된 파일로 대체" },
+  // 미스매치
+  { name: "닷G펜",              category: "미스매치",    size_mb: 1.21,  rationality: 0.60, finality: 0.55, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "OCTAGONGLOW",        category: "미스매치",    size_mb: 1.04,  rationality: 0.60, finality: 0.55, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "OCTAGONPRISM",       category: "미스매치",    size_mb: 1.21,  rationality: 0.60, finality: 0.55, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "Prism brush",        category: "미스매치",    size_mb: 10.64, rationality: 0.60, finality: 0.55, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "morning 02",         category: "미스매치",    size_mb: 0.02,  rationality: 0.65, finality: 0.60, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "树荫光2",            category: "미스매치",    size_mb: 0.89,  rationality: 0.55, finality: 0.55, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "树荫光3",            category: "미스매치",    size_mb: 1.52,  rationality: 0.55, finality: 0.55, reason: "작업 스타일에 맞지 않아 사용 중단" },
+  { name: "브러쉬 모음",        category: "미스매치",    size_mb: 11.87, rationality: 0.62, finality: 0.58, reason: "사용해보고 안 맞아 폐기한 브러쉬 묶음" },
+  // 미완의 흔적
+  { name: "병원 배경 3층",      category: "미완의 흔적", size_mb: 6.38,  rationality: 0.40, finality: 0.35, reason: "컷 수정으로 사용되지 못한 배경" },
+  { name: "병원 배경 5층",      category: "미완의 흔적", size_mb: 5.26,  rationality: 0.40, finality: 0.35, reason: "컷 수정으로 사용되지 못한 배경" },
+  // 중복 정리
+  { name: "너드 굿즈",          category: "중복 정리",   size_mb: 40.02, rationality: 0.82, finality: 0.70, reason: "다운로드 폴더의 최신본과 중복" },
+  { name: "너드 할로윈",        category: "중복 정리",   size_mb: 4.71,  rationality: 0.80, finality: 0.68, reason: "최종 수정본이 다른 폴더에 존재" },
+  // 감정적 보류
+  { name: "루크 파란 배경",     category: "감정적 보류", size_mb: 0.73,  rationality: 0.20, finality: 0.25, reason: "방향이 달랐던 팬아트, 그래도 못 지움" },
+  { name: "WK1 스케치1",        category: "감정적 보류", size_mb: 1.29,  rationality: 0.25, finality: 0.30, reason: "쓰이지 않은 과제 초기 아이디어" },
+  { name: "WK1 스케치2",        category: "감정적 보류", size_mb: 1.09,  rationality: 0.25, finality: 0.30, reason: "쓰이지 않은 과제 초기 아이디어" },
+  { name: "CLIP STUDIO 바로가기",category: "감정적 보류", size_mb: 0.001, rationality: 0.30, finality: 0.20, reason: "아직 지우지 못한 프로그램 바로가기" },
+  { name: "iTunes 바로가기",    category: "감정적 보류", size_mb: 0.001, rationality: 0.30, finality: 0.20, reason: "아직 지우지 못한 프로그램 바로가기" },
+  { name: "캘린더 바로가기",    category: "감정적 보류", size_mb: 0.001, rationality: 0.35, finality: 0.25, reason: "아직 지우지 못한 바로가기" },
+];
+
+const categoryColor = {
+  "수명 소진":   "#ff6b6b",
+  "세대 교체":   "#ffa94d",
+  "미스매치":    "#ffd43b",
+  "미완의 흔적": "#69db7c",
+  "중복 정리":   "#74c0fc",
+  "감정적 보류": "#da77f2",
+};
+
+const canvas    = document.getElementById('canvas');
+const overlay   = document.getElementById('data-overlay');
+const fileName  = document.getElementById('file-name');
+const fileCat   = document.getElementById('file-category');
+const fileSize  = document.getElementById('file-size');
+const fileReason= document.getElementById('file-reason');
+
+function hexToRgb(hex) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return `${r},${g},${b}`;
+}
+
+function createDebris() {
+  trashData.forEach((data) => {
+    const color    = categoryColor[data.category] || "#ffffff";
+    const colorRgb = hexToRgb(color);
+
+    // 버블 수 = 파일 크기 기반 (최소 2, 최대 10)
+    const fragCount = Math.min(10, Math.max(2, Math.floor(Math.sqrt(data.size_mb) * 1.2)));
+
+    for (let i = 0; i < fragCount; i++) {
+      const frag = document.createElement('div');
+      frag.className = 'fragment';
+
+      const shapes = ['shard','rect','penta','hexa'];
+      const shape  = shapes[Math.floor(Math.random() * shapes.length)];
+
+      // 크기: 파일 용량 기반
+      const baseSize = 18 + Math.sqrt(data.size_mb) * 3.5;
+      const size     = baseSize * (0.7 + Math.random() * 0.6);
+
+      // 위치: X = rationality (좌→우), Y = finality (하→상, 반전)
+      const bx = data.rationality * 78 + 5;
+      const by = (1 - data.finality) * 78 + 5;
+      const x  = bx + (Math.random() * 8 - 4);
+      const y  = by + (Math.random() * 8 - 4);
+
+      const rotate  = Math.random() * 360;
+      const opacity = 0.12 + Math.random() * 0.35;
+
+      frag.style.width           = `${size}px`;
+      frag.style.height          = `${size * (0.6 + Math.random() * 0.8)}px`;
+      frag.style.left            = `${x}%`;
+      frag.style.top             = `${y}%`;
+      frag.style.transform       = `rotate(${rotate}deg)`;
+      frag.style.backgroundColor = `rgba(${colorRgb},${opacity})`;
+      frag.style.border          = `1px solid rgba(${colorRgb},${opacity + 0.1})`;
+      frag.classList.add(`fragment-${shape}`);
+      frag.onclick = (e) => showDetails(e, data, color);
+      canvas.appendChild(frag);
+    }
+
+    // 파일명 글자 흩뿌리기
+    [...data.name].forEach((char) => {
+      if (!char.trim()) return;
+      const t   = document.createElement('div');
+      t.className = 'fragment pixel-text flex items-center justify-center';
+      t.textContent = char;
+
+      const bx = data.rationality * 78 + 5;
+      const by = (1 - data.finality) * 78 + 5;
+      const x  = bx + (Math.random() * 14 - 7);
+      const y  = by + (Math.random() * 14 - 7);
+
+      const rotate   = Math.random() * 60 - 30;
+      const opacity  = 0.08 + Math.random() * 0.25;
+      const fontSize = 9 + Math.random() * 14;
+
+      t.style.left      = `${x}%`;
+      t.style.top       = `${y}%`;
+      t.style.fontSize  = `${fontSize}px`;
+      t.style.color     = `rgba(${colorRgb},${opacity + 0.1})`;
+      t.style.transform = `rotate(${rotate}deg)`;
+      t.onclick = (e) => showDetails(e, data, color);
+      canvas.appendChild(t);
+    });
+  });
+
+  // 배경 와이어프레임 선
+  for (let j = 0; j < 40; j++) {
+    const line = document.createElement('div');
+    line.className = 'wireframe-line';
+    line.style.width     = `${80 + Math.random() * 500}px`;
+    line.style.height    = `1px`;
+    line.style.left      = `${Math.random() * 100}%`;
+    line.style.top       = `${Math.random() * 100}%`;
+    line.style.transform = `rotate(${Math.random() * 360}deg)`;
+    canvas.appendChild(line);
+  }
+}
+
+function showDetails(e, data, color) {
+  e.stopPropagation();
+  overlay.style.borderColor = color;
+  fileName.style.color      = color;
+  fileName.innerText  = data.name;
+  fileCat.style.color = color;
+  fileCat.innerText   = `카테고리: ${data.category}`;
+  fileSize.style.color= "rgba(255,255,255,0.5)";
+  fileSize.innerText  = `용량: ${data.size_mb} MB`;
+  fileReason.innerText= data.reason;
+  overlay.classList.add('visible');
+}
+
+document.body.addEventListener('click', () => overlay.classList.remove('visible'));
+createDebris();
+</script>
+</body>
+</html>
